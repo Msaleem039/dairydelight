@@ -54,4 +54,4 @@ export const COMPLEMENTS = [
   ["boissons", "entrees"],
 ].map(([category, complement]) => ({ category, complement }));
 
-export const CATEGORIES = new Set(["specialites", "biryanis", "naans", "pizzas", "entrees", "formules", "boissons"]);
+export const CATEGORIES = new Set(["specialites", "biryanis", "naans", "pizzas", "entrees", "formules", "boissons", "poulet", "vegetariens"]);

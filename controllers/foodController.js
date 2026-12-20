@@ -19,6 +19,8 @@ import {
   saveExtra,
   saveProduct,
   saveRestaurantSettings,
+  getWeekDeal,
+  saveWeekDeal,
 } from "../services/store.js";
 import { readSettings } from "../services/store.js";
 
@@ -146,6 +148,38 @@ const availability = async (req, res) => {
   return res.json({ success: true, ...(await publicInfo()) });
 };
 
+const weekDeal = async (req, res) => {
+  try {
+    const deal = await getWeekDeal();
+    return res.json({ success: true, deal });
+  } catch (error) {
+    console.log(error);
+    return fail(res, "generic", 503);
+  }
+};
+
+const weekDealAdmin = async (req, res) => {
+  try {
+    const deal = await getWeekDeal({ includeInactive: true });
+    return res.json({ success: true, deal });
+  } catch (error) {
+    console.log(error);
+    return fail(res, "generic", 503);
+  }
+};
+
+const saveWeekDealRoute = async (req, res) => {
+  try {
+    const image = req.cloudinaryResult?.secure_url || req.body.image;
+    const result = await saveWeekDeal({ ...req.body, image });
+    if (!result.ok) return fail(res, result.code);
+    return res.json({ success: true, deal: result.deal });
+  } catch (error) {
+    console.log(error);
+    return fail(res, "generic");
+  }
+};
+
 const importFood = async (req, res) => {
   const result = await importLegacy(req.body ?? {});
   return res.json({ success: true, ...result });
@@ -191,5 +225,8 @@ export {
   settings,
   saveSettings,
   availability,
+  weekDeal,
+  weekDealAdmin,
+  saveWeekDealRoute,
   importFood,
 };

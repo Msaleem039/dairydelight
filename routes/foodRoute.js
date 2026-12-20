@@ -19,6 +19,9 @@ import {
   settings,
   updateFood,
   upsertExtra,
+  weekDeal,
+  weekDealAdmin,
+  saveWeekDealRoute,
 } from "../controllers/foodController.js";
 import { uploadOptional } from "../middleware/uploadCloudinary.js";
 import adminAuth from "../middleware/adminAuth.js";
@@ -47,6 +50,9 @@ foodRouter.get("/settings", adminAuth, settings);
 foodRouter.put("/settings", adminAuth, saveSettings);
 foodRouter.post("/settings", adminAuth, saveSettings);
 foodRouter.get("/availability", availability);
+foodRouter.get("/week-deal", weekDeal);
+foodRouter.get("/week-deal/admin", adminAuth, weekDealAdmin);
+foodRouter.post("/week-deal", adminAuth, uploadOptional, saveWeekDealRoute);
 foodRouter.post("/import", adminAuth, importFood);
 
 export default foodRouter;

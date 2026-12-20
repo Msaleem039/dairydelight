@@ -8,6 +8,7 @@ import settingsModel from "../models/settingsModel.js";
 import paymentEventModel from "../models/paymentEventModel.js";
 import { reviewModel, reportModel } from "../models/reviewModel.js";
 import { couponModel, redemptionModel } from "../models/couponModel.js";
+import weekDealModel from "../models/weekDealModel.js";
 import { DEALS } from "./deals.js";
 import { CATEGORIES, COMPLEMENTS, DISHES, EXTRA_SEED } from "./menu.js";
 import {
@@ -674,6 +675,57 @@ export async function deleteProduct(id) {
   if (!existing) return false;
   await foodModel.findByIdAndDelete(existing._id);
   return true;
+}
+
+function publicWeekDeal(doc) {
+  if (!doc) return null;
+  return {
+    name: doc.name,
+    description: doc.description,
+    price: doc.price,
+    previousPrice: doc.previousPrice ?? null,
+    image: doc.image,
+    active: doc.active !== false,
+    updatedAt: doc.updatedAt ?? null,
+  };
+}
+
+export async function getWeekDeal({ includeInactive = false } = {}) {
+  const doc = await weekDealModel.findOne({ key: "current" }).lean();
+  const deal = publicWeekDeal(doc);
+  if (!deal) return null;
+  if (!includeInactive && !deal.active) return null;
+  return deal;
+}
+
+export async function saveWeekDeal(input) {
+  const name = sanitizeText(input.name, 80);
+  const description = sanitizeText(input.description, 400);
+  const price = Number(String(input.price ?? "").replace(",", "."));
+  const previousRaw = input.previousPrice === "" || input.previousPrice === undefined || input.previousPrice === null
+    ? null
+    : Number(String(input.previousPrice).replace(",", "."));
+  const image = String(input.image ?? "");
+  if (!name || !description) return { ok: false, code: "generic" };
+  if (!Number.isFinite(price) || price <= 0 || price > 500) return { ok: false, code: "generic" };
+  if (previousRaw !== null && (!Number.isFinite(previousRaw) || previousRaw <= price || previousRaw > 500)) {
+    return { ok: false, code: "generic" };
+  }
+  if (!image || image.length > 1_500_000) return { ok: false, code: "generic" };
+  const saved = await weekDealModel.findOneAndUpdate(
+    { key: "current" },
+    {
+      key: "current",
+      name,
+      description,
+      price,
+      previousPrice: previousRaw,
+      image,
+      active: input.active !== false,
+    },
+    { upsert: true, new: true },
+  );
+  return { ok: true, deal: publicWeekDeal(saved) };
 }
 
 export async function saveExtra(input) {
