@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
-import sendEmail from "../middleware/sendEmail.js";
+import sendEmail, { SHOP_EMAIL } from "../middleware/sendEmail.js";
 import { readToken } from "../middleware/auth.js";
 import {
   applyPaymentEvent,
@@ -43,7 +43,7 @@ const placeOrder = async (req, res) => {
         const extra = result.quote ? { quote: publicQuote(result.quote) } : {};
         return fail(res, result.code, result.code === "forbidden" ? 403 : 400, extra);
       }
-      notifyAdmin(result.order).catch(() => {});
+      if (!result.replayed) notifyShop(result.order).catch((error) => console.error("Order email failed:", error.message));
       return res.status(result.replayed ? 200 : 201).json({
         success: true,
         message: "Order placed",
@@ -76,6 +76,22 @@ const placeOrder = async (req, res) => {
     if (req.body.userId) {
       await userModel.findByIdAndUpdate(req.body.userId, { cartData: {} }).catch(() => {});
     }
+    const address = req.body.address;
+    notifyShop({
+      id: String(newOrder._id),
+      status: newOrder.status,
+      createdAt: new Date().toISOString(),
+      paymentMethod: "cod",
+      customer: {
+        name: address.name || "Guest",
+        phone: address.phone || "",
+        email: address.email || "",
+        address: address.address || address.street || "",
+        note: address.note || "",
+      },
+      items: newOrder.items,
+      total: newOrder.amount,
+    }).catch((error) => console.error("Order email failed:", error.message));
     return res.json({ success: true, message: "Order placed successfully (Cash on Delivery)", orderId: newOrder._id });
   } catch (error) {
     console.log("Place Order Error:", error);
@@ -83,21 +99,34 @@ const placeOrder = async (req, res) => {
   }
 };
 
-async function notifyAdmin(order) {
-  const email = process.env.ORDER_NOTIFY_EMAIL;
-  if (!email) return;
+function customerEmail(order) {
+  return String(order.customer?.email || order.address?.email || "").trim().toLowerCase();
+}
+
+async function notifyShop(order) {
+  const sender = customerEmail(order);
+  if (sender && sender === SHOP_EMAIL) return;
+  const customer = order.customer || {};
   await sendEmail({
-    email,
+    email: SHOP_EMAIL,
+    replyTo: sender || undefined,
     subject: `New Order Received - Order #${order.id}`,
     templatePath: "order-notification.ejs",
     templateData: {
       orderId: order.id,
       status: order.status,
       orderDate: order.createdAt,
-      userId: order.customer?.name || "Guest",
-      items: order.items,
-      amount: order.total,
-      address: order.customer,
+      userId: customer.name || "Guest",
+      items: order.items || [],
+      amount: Number(order.total || 0),
+      paymentMethod: order.paymentMethod === "online" ? "Online payment" : "Cash on delivery",
+      address: {
+        name: customer.name || "",
+        email: customer.email || "",
+        phone: customer.phone || "",
+        street: customer.address || "",
+        note: customer.note || "",
+      },
     },
   });
 }

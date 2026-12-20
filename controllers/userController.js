@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import { readToken } from "../middleware/auth.js";
 import { publicUser, registerCustomer, updateProfile } from "../services/store.js";
+import sendEmail, { SHOP_EMAIL } from "../middleware/sendEmail.js";
 
 function fail(res, code, status = 400) {
   return res.status(status).json({ success: false, error: code, message: code });
@@ -58,4 +59,30 @@ const logoutUser = async (req, res) => {
   return res.json({ success: true });
 };
 
-export { loginUser, registerUser, me, profile, logoutUser };
+function clean(value, max) {
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+const contact = async (req, res) => {
+  const name = clean(req.body?.name, 120);
+  const email = clean(req.body?.email, 120).toLowerCase();
+  const subject = clean(req.body?.subject, 140) || "Website message";
+  const message = clean(req.body?.message, 2000);
+  if (!name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, "email");
+  if (email === SHOP_EMAIL) return fail(res, "email");
+  try {
+    await sendEmail({
+      email: SHOP_EMAIL,
+      replyTo: email,
+      subject: `New message from ${name}`,
+      templatePath: "contact-form-notification.ejs",
+      templateData: { name, email, subject, message },
+    });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Contact email failed:", error.message);
+    return fail(res, "generic", 503);
+  }
+};
+
+export { loginUser, registerUser, me, profile, logoutUser, contact };

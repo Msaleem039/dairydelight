@@ -8,6 +8,7 @@ import settingsModel from "../models/settingsModel.js";
 import paymentEventModel from "../models/paymentEventModel.js";
 import { reviewModel, reportModel } from "../models/reviewModel.js";
 import { couponModel, redemptionModel } from "../models/couponModel.js";
+import { DEALS } from "./deals.js";
 import { CATEGORIES, COMPLEMENTS, DISHES, EXTRA_SEED } from "./menu.js";
 import {
   DEFAULT_SETTINGS,
@@ -81,6 +82,9 @@ export async function publicInfo(now = new Date()) {
     prepMinutes: settings.prepMinutes,
     vatRate: settings.vatRate,
     allowScheduled: settings.allowScheduled,
+    stripePublishableKey:
+      process.env.STRIPE_PUBLISHABLE_KEY ||
+      "pk_live_51Uk1ChKy8T0s2ayj2rT543QBDrlRP937qHzlbYHOjluv5v8FvVn8EzvB8EWCK7g2W1KlZQonXxOON71ggVUA9Bso00r9gvRFG3",
   };
 }
 
@@ -222,6 +226,15 @@ async function priceLines(lines) {
       groups.add(variant.group);
       delta += eurosToCents(variant.priceDelta || 0);
       labels.push(variant.name);
+    }
+    if (product.isCombo) {
+      const required = new Set((product.variants ?? []).filter((item) => item.available !== false && item.group).map((item) => item.group));
+      for (const group of required) {
+        if (!groups.has(group)) {
+          invalid = true;
+          break;
+        }
+      }
     }
     for (const extraId of extraIds) {
       const extra = extrasByCode.get(extraId);
@@ -915,7 +928,30 @@ export async function importLegacy(input) {
   return { ok: true };
 }
 
+export async function ensureDeals() {
+  for (const deal of DEALS) {
+    await foodModel.findOneAndUpdate(
+      { code: deal.code },
+      {
+        $set: {
+          ...deal,
+          category: "formules",
+          available: true,
+          stock: null,
+          allergens: "",
+          ingredients: "",
+          isCombo: true,
+          extraIds: [],
+          relatedIds: [],
+        },
+      },
+      { upsert: true },
+    );
+  }
+}
+
 export async function bootstrap() {
+  await ensureDeals();
   if ((await foodModel.countDocuments({ code: "sp-1" })) === 0 && (await foodModel.countDocuments()) === 0) {
     for (const dish of DISHES) {
       await foodModel.create({

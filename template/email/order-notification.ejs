@@ -112,31 +112,30 @@
       <tbody>
         <% items.forEach(function(item) { %>
         <tr>
-          <td><%= item.name || item.id %></td>
+          <td><%= typeof item.name === "object" ? (item.name.en || item.name.fr || item.id) : (item.name || item.id) %></td>
           <td><%= item.quantity || 1 %></td>
-          <td>$<%= (item.price || 0).toFixed(2) %></td>
-          <td>$<%= ((item.price || 0) * (item.quantity || 1)).toFixed(2) %></td>
+          <td>€<%= Number(item.price || 0).toFixed(2) %></td>
+          <td>€<%= (Number(item.price || 0) * Number(item.quantity || 1)).toFixed(2) %></td>
         </tr>
         <% }); %>
       </tbody>
     </table>
 
     <div class="total">
-      Total Amount: $<%= amount.toFixed(2) %>
+      Total Amount: €<%= Number(amount || 0).toFixed(2) %>
     </div>
 
     <h3 style="color: #0077cc; margin-top: 25px;">Delivery Address:</h3>
     <div class="address-box">
-      <% if (address.street) { %><p><strong>Street:</strong> <%= address.street %></p><% } %>
-      <% if (address.city) { %><p><strong>City:</strong> <%= address.city %></p><% } %>
-      <% if (address.state) { %><p><strong>State:</strong> <%= address.state %></p><% } %>
-      <% if (address.zip) { %><p><strong>ZIP:</strong> <%= address.zip %></p><% } %>
-      <% if (address.country) { %><p><strong>Country:</strong> <%= address.country %></p><% } %>
+      <% if (address.name) { %><p><strong>Name:</strong> <%= address.name %></p><% } %>
+      <% if (address.email) { %><p><strong>Email:</strong> <%= address.email %></p><% } %>
       <% if (address.phone) { %><p><strong>Phone:</strong> <%= address.phone %></p><% } %>
+      <% if (address.street) { %><p><strong>Address:</strong> <%= address.street %></p><% } %>
+      <% if (address.note) { %><p><strong>Note:</strong> <%= address.note %></p><% } %>
     </div>
 
     <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; color: #666; font-size: 14px;">
-      <p><strong>Payment Method:</strong> Cash on Delivery</p>
+      <p><strong>Payment Method:</strong> <%= paymentMethod || "Cash on delivery" %></p>
       <p>Please process this order and update the status accordingly.</p>
     </div>
   </div>
