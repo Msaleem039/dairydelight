@@ -13,6 +13,7 @@ import {
   updateStatus,
   userOrders,
   verifyOrder,
+  payOrder,
   webhook,
 } from "../controllers/orderController.js";
 
@@ -21,6 +22,7 @@ const orderRouter = express.Router();
 orderRouter.post("/place", placeOrder);
 orderRouter.post("/quote", quoteOrder);
 orderRouter.post("/verify", verifyOrder);
+orderRouter.post("/pay", payOrder);
 orderRouter.post("/userorders", authMiddleware, userOrders);
 orderRouter.get("/userorders", authMiddleware, userOrders);
 orderRouter.get("/list", adminAuth, listOrders);

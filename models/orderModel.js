@@ -17,6 +17,7 @@ const orderSchema = new mongoose.Schema({
   accessToken: { type: String, default: "" },
   paymentStatus: { type: String, enum: ["unpaid", "pending", "paid", "failed", "cancelled"], default: "unpaid" },
   paymentMethod: { type: String, enum: ["cod", "online"], default: "cod" },
+  stripeSessionId: { type: String, default: "" },
   service: { type: String, enum: ["delivery", "pickup"], default: "delivery" },
   subtotal: { type: Number, default: 0 },
   discount: { type: Number, default: 0 },

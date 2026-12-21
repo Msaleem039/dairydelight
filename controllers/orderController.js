@@ -15,6 +15,7 @@ import {
   saveCoupon,
   updateOrderAdmin,
 } from "../services/store.js";
+import { confirmCheckoutSession, createOrderCheckout, frontendOrigin } from "../services/stripeCheckout.js";
 
 function fail(res, code, status = 400, extra = {}) {
   return res.status(status).json({ success: false, error: code, message: code, ...extra });
@@ -44,11 +45,31 @@ const placeOrder = async (req, res) => {
         return fail(res, result.code, result.code === "forbidden" ? 403 : 400, extra);
       }
       if (!result.replayed) notifyShop(result.order).catch((error) => console.error("Order email failed:", error.message));
+      let checkoutUrl = null;
+      if (result.order.paymentMethod === "online" && result.order.paymentStatus !== "paid") {
+        try {
+          const checkout = await createOrderCheckout(result.order, frontendOrigin(req));
+          if (!checkout.ok || !checkout.url) {
+            return fail(res, checkout.code || "stripe_unavailable", 502, {
+              orderId: result.order.id,
+              order: result.order,
+            });
+          }
+          checkoutUrl = checkout.url;
+        } catch (error) {
+          console.log("Stripe checkout error:", error.message);
+          return fail(res, "stripe_unavailable", 502, {
+            orderId: result.order.id,
+            order: result.order,
+          });
+        }
+      }
       return res.status(result.replayed ? 200 : 201).json({
         success: true,
         message: "Order placed",
         orderId: result.order.id,
         order: result.order,
+        checkoutUrl,
         replayed: result.replayed,
       });
     }
@@ -147,9 +168,50 @@ const quoteOrder = async (req, res) => {
 };
 
 const verifyOrder = async (req, res) => {
-  return fail(res, "payment_locked", 400, {
-    message: "Payment is confirmed by the payment provider, not by this page.",
-  });
+  try {
+    const orderId = String(req.body.orderId || req.body.id || "").trim();
+    const sessionId = String(req.body.sessionId || "").trim();
+    const order = await orderForViewer(orderId, {
+      userId: readToken(req),
+      token: req.headers["x-order-token"] || "",
+      phone: req.body.phone || "",
+      admin: false,
+    });
+    if (!order) return fail(res, "not_found", 404);
+    const result = await confirmCheckoutSession(orderId, sessionId);
+    if (!result.ok) return fail(res, result.code, result.code === "not_found" ? 404 : 400);
+    const paidOrder = await orderForViewer(orderId, {
+      userId: readToken(req),
+      token: req.headers["x-order-token"] || "",
+      phone: req.body.phone || "",
+      admin: false,
+    });
+    return res.json({ success: true, order: paidOrder, duplicate: Boolean(result.duplicate) });
+  } catch (error) {
+    console.log("Stripe verify error:", error.message);
+    return fail(res, "generic");
+  }
+};
+
+const payOrder = async (req, res) => {
+  try {
+    const orderId = String(req.body.orderId || req.body.id || "").trim();
+    const order = await orderForViewer(orderId, {
+      userId: readToken(req),
+      token: req.headers["x-order-token"] || "",
+      phone: req.body.phone || "",
+      admin: false,
+    });
+    if (!order) return fail(res, "not_found", 404);
+    if (order.paymentMethod !== "online") return fail(res, "generic");
+    if (order.paymentStatus === "paid") return res.json({ success: true, order, checkoutUrl: null });
+    const checkout = await createOrderCheckout(order, frontendOrigin(req));
+    if (!checkout.ok) return fail(res, checkout.code || "stripe_unavailable", 502);
+    return res.json({ success: true, order, checkoutUrl: checkout.url, paid: Boolean(checkout.paid) });
+  } catch (error) {
+    console.log("Stripe pay error:", error.message);
+    return fail(res, "stripe_unavailable", 502);
+  }
 };
 
 const userOrders = async (req, res) => {
@@ -229,7 +291,7 @@ const removeCoupon = async (req, res) => {
 const webhook = async (req, res) => {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) return res.status(503).json({ success: false, error: "generic" });
-  const stripe = new Stripe(process.env.stripe_secret || process.env.STRIPE_SECRET_KEY || "sk_test_unconfigured");
+  const stripe = new Stripe(String(process.env.stripe_secret || process.env.STRIPE_SECRET_KEY || "sk_test_unconfigured").trim());
   let event;
   try {
     event = stripe.webhooks.constructEvent(req.rawBody, req.headers["stripe-signature"], secret);
@@ -240,10 +302,17 @@ const webhook = async (req, res) => {
   const object = event.data?.object ?? {};
   const orderId = object.metadata?.orderId || object.client_reference_id;
   const amount = object.amount_total ?? object.amount_received ?? object.amount;
-  if (event.type === "checkout.session.completed" || event.type === "payment_intent.succeeded") {
+  if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded" || event.type === "payment_intent.succeeded") {
+    if (event.type.startsWith("checkout.session.") && object.payment_status && object.payment_status !== "paid") {
+      return res.json({ received: true, ignored: true });
+    }
     const result = await applyPaymentEvent({ id: event.id, type: "paid", orderId, amountCents: amount });
     if (!result.ok) return fail(res, result.code);
     return res.json({ received: true, duplicate: Boolean(result.duplicate) });
+  }
+  if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
+    await applyPaymentEvent({ id: event.id, type: "failed", orderId });
+    return res.json({ received: true });
   }
   if (event.type === "payment_intent.payment_failed") {
     await applyPaymentEvent({ id: event.id, type: "failed", orderId });
@@ -260,6 +329,7 @@ export {
   placeOrder,
   quoteOrder,
   verifyOrder,
+  payOrder,
   userOrders,
   listOrders,
   updateStatus,
