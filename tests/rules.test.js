@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateCoupon, orderingDecision, recommendProducts, reviewEligibility, DEFAULT_SETTINGS } from "../lib/rules.js";
 
-test("closed hours block immediate orders", () => {
+test("orders can be placed before opening time", () => {
   const settings = { ...DEFAULT_SETTINGS, hours: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] } };
   const decision = orderingDecision(new Date("2026-10-29T12:00:00Z"), settings, [], "pickup", null);
-  assert.equal(decision.ok, false);
-  assert.equal(decision.code, "closed");
+  assert.equal(decision.ok, true);
+  assert.equal(decision.scheduledFor, null);
 });
 
 test("takeaway can book a pickup time without turning on scheduled delivery", () => {
