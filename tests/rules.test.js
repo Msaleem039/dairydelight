@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateCoupon, orderingDecision, recommendProducts, reviewEligibility, DEFAULT_SETTINGS } from "../lib/rules.js";
+import { evaluateCoupon, orderingDecision, priceWeekDeal, recommendProducts, reviewEligibility, DEFAULT_SETTINGS } from "../lib/rules.js";
+
+test("a priced week deal shows the previous-price discount", () => {
+  const priced = priceWeekDeal({ price: 12, previousPrice: 16, offerType: "price" }, 2);
+  assert.equal(priced.lineTotalCents, 2400);
+  assert.equal(priced.originalTotalCents, 3200);
+  assert.equal(priced.dealDiscountCents, 800);
+  assert.equal(priced.optionsLabel, "Week deal");
+});
+
+test("buy one get one free charges one item and prepares two", () => {
+  const priced = priceWeekDeal({ price: 12, offerType: "bogo" }, 1);
+  assert.equal(priced.lineTotalCents, 1200);
+  assert.equal(priced.originalTotalCents, 2400);
+  assert.equal(priced.dealDiscountCents, 1200);
+  assert.match(priced.optionsLabel, /prepare 2/);
+});
 
 test("orders can be placed before opening time", () => {
   const settings = { ...DEFAULT_SETTINGS, hours: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] } };

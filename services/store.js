@@ -26,10 +26,12 @@ import {
   normalizeFulfillment,
   orderingDecision,
   phoneDigits,
+  priceWeekDeal,
   publicAuthor,
   recommendProducts,
   reviewEligibility,
   sanitizeText,
+  WEEK_DEAL_ID,
 } from "../lib/rules.js";
 
 function publicId(doc) {
@@ -206,6 +208,39 @@ async function priceLines(lines) {
       issues.push({ code: "bad_quantity", productId });
       continue;
     }
+    if (productId === WEEK_DEAL_ID) {
+      const deal = await getWeekDeal();
+      const pricedDeal = deal ? priceWeekDeal(deal, quantity) : null;
+      if (!pricedDeal) {
+        issues.push({ code: "unavailable", productId });
+        continue;
+      }
+      priced.push({
+        lineId: WEEK_DEAL_ID,
+        itemId: randomUUID(),
+        productId: WEEK_DEAL_ID,
+        name: deal.name,
+        quantity,
+        unitPrice: centsToEuros(pricedDeal.unitPriceCents),
+        originalUnitPrice: centsToEuros(pricedDeal.originalUnitCents),
+        lineTotal: centsToEuros(pricedDeal.lineTotalCents),
+        originalTotal: centsToEuros(pricedDeal.originalTotalCents),
+        unitPriceCents: pricedDeal.unitPriceCents,
+        originalUnitCents: pricedDeal.originalUnitCents,
+        lineTotalCents: pricedDeal.lineTotalCents,
+        originalTotalCents: pricedDeal.originalTotalCents,
+        dealDiscountCents: pricedDeal.dealDiscountCents,
+        image: deal.image,
+        optionsLabel: pricedDeal.optionsLabel,
+        allergens: "",
+        category: "week-deal",
+        variantIds: [],
+        extraIds: [],
+        weekDeal: true,
+        offerType: pricedDeal.offerType,
+      });
+      continue;
+    }
     const product = await findFood(productId);
     if (!product || product.available === false) {
       issues.push({ code: "unavailable", productId });
@@ -264,9 +299,14 @@ async function priceLines(lines) {
       name: product.name,
       quantity,
       unitPrice: centsToEuros(unit),
+      originalUnitPrice: centsToEuros(unit),
       lineTotal: centsToEuros(unit * quantity),
+      originalTotal: centsToEuros(unit * quantity),
       unitPriceCents: unit,
+      originalUnitCents: unit,
       lineTotalCents: unit * quantity,
+      originalTotalCents: unit * quantity,
+      dealDiscountCents: 0,
       image: product.image,
       optionsLabel: labels.join(", "),
       allergens: product.allergens || "",
@@ -303,15 +343,18 @@ export async function quoteCart(input, now = new Date()) {
   const settings = await readSettings();
   const service = input.service === "pickup" ? "pickup" : "delivery";
   const built = await priceLines(input.lines ?? []);
-  const subtotalCents = built.lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
+  const chargedSubtotalCents = built.lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
+  const dealDiscountCents = built.lines.reduce((sum, line) => sum + (line.dealDiscountCents || 0), 0);
+  const subtotalCents = chargedSubtotalCents + dealDiscountCents;
   const couponCode = sanitizeText(input.couponCode, 40).toUpperCase();
   const coupon = couponCode ? await couponFor(couponCode, input.userId ?? null, input.phone ?? "") : null;
-  const couponResult = couponCode ? evaluateCoupon(coupon, subtotalCents, now) : { ok: true, discountCents: 0, code: "" };
-  const discountCents = couponResult.ok ? couponResult.discountCents : 0;
-  const fee = deliveryFeeCents(subtotalCents, settings, service);
-  const totalCents = subtotalCents - discountCents + fee;
+  const couponResult = couponCode ? evaluateCoupon(coupon, chargedSubtotalCents, now) : { ok: true, discountCents: 0, code: "" };
+  const couponDiscountCents = couponResult.ok ? couponResult.discountCents : 0;
+  const discountCents = couponDiscountCents + dealDiscountCents;
+  const fee = deliveryFeeCents(chargedSubtotalCents, settings, service);
+  const totalCents = chargedSubtotalCents - couponDiscountCents + fee;
   const decision = orderingDecision(now, settings, settings.closures, service, input.scheduled ?? null);
-  const belowMinimum = subtotalCents > 0 && subtotalCents < settings.minOrderCents;
+  const belowMinimum = chargedSubtotalCents > 0 && chargedSubtotalCents < settings.minOrderCents;
   const issueCode = built.issues[0]?.code;
   const orderingCode = !decision.ok ? decision.code : belowMinimum ? "minimum" : issueCode ?? (built.lines.length === 0 ? "empty" : "ok");
   const couponBlocks = Boolean(couponCode) && !couponResult.ok;
@@ -322,11 +365,16 @@ export async function quoteCart(input, now = new Date()) {
       name: line.name,
       quantity: line.quantity,
       unitPrice: line.unitPrice,
+      originalUnitPrice: line.originalUnitPrice,
       lineTotal: line.lineTotal,
+      originalTotal: line.originalTotal,
+      dealDiscount: centsToEuros(line.dealDiscountCents || 0),
       image: line.image,
       optionsLabel: line.optionsLabel,
       allergens: line.allergens,
       category: line.category,
+      weekDeal: Boolean(line.weekDeal),
+      offerType: line.offerType || null,
     })),
     issues: built.issues,
     subtotal: centsToEuros(subtotalCents),
@@ -340,7 +388,7 @@ export async function quoteCart(input, now = new Date()) {
     couponStatus: couponResult.code,
     service,
     orderingCode,
-    nextOpenAt: decision.nextOpenAt ?? null,
+    nextOpenAt: isOpenAt(now, settings, settings.closures, service) ? null : nextOpening(now, settings, settings.closures, service),
     canSubmit: built.issues.length === 0 && built.lines.length > 0 && decision.ok && !belowMinimum && !couponBlocks,
     prepMinutes: settings.prepMinutes,
     minOrder: centsToEuros(settings.minOrderCents),
@@ -359,10 +407,12 @@ function mapOrder(doc, includeToken = false) {
       productId: item.productId || item._id || item.id || "",
       name: item.name || "",
       price: Number(item.price ?? item.unitPrice ?? 0),
+      originalPrice: Number(item.originalPrice ?? item.price ?? item.unitPrice ?? 0),
       quantity: Number(item.quantity || 1),
       image: item.image || "",
       optionsLabel: item.optionsLabel || "",
       allergens: item.allergens || "",
+      weekDeal: item.productId === WEEK_DEAL_ID || item.weekDeal === true,
     })),
     subtotal: Number(doc.subtotal ?? doc.amount ?? 0),
     discount: Number(doc.discount || 0),
@@ -433,6 +483,7 @@ export async function placeOrder(input, now = new Date()) {
   const quantities = new Map();
   for (const line of preview._built.lines) quantities.set(line.productId, (quantities.get(line.productId) ?? 0) + line.quantity);
   for (const [productId, quantity] of quantities) {
+    if (productId === WEEK_DEAL_ID) continue;
     const product = await findFood(productId);
     if (!product) return { ok: false, code: "unavailable" };
     if (product.stock !== null && product.stock !== undefined) {
@@ -471,9 +522,11 @@ export async function placeOrder(input, now = new Date()) {
         productId: line.productId,
         name: line.name,
         price: line.unitPrice,
+        originalPrice: line.originalUnitPrice ?? line.unitPrice,
         quantity: line.quantity,
         image: line.image,
         optionsLabel: line.optionsLabel,
+        weekDeal: Boolean(line.weekDeal),
         allergens: line.allergens,
         variantIds: line.variantIds,
         extraIds: line.extraIds,
@@ -684,6 +737,7 @@ function publicWeekDeal(doc) {
     description: doc.description,
     price: doc.price,
     previousPrice: doc.previousPrice ?? null,
+    offerType: doc.offerType === "bogo" ? "bogo" : "price",
     image: doc.image,
     active: doc.active !== false,
     updatedAt: doc.updatedAt ?? null,
@@ -706,9 +760,10 @@ export async function saveWeekDeal(input) {
     ? null
     : Number(String(input.previousPrice).replace(",", "."));
   const image = String(input.image ?? "");
+  const offerType = input.offerType === "bogo" ? "bogo" : "price";
   if (!name || !description) return { ok: false, code: "generic" };
   if (!Number.isFinite(price) || price <= 0 || price > 500) return { ok: false, code: "generic" };
-  if (previousRaw !== null && (!Number.isFinite(previousRaw) || previousRaw <= price || previousRaw > 500)) {
+  if (previousRaw !== null && (!Number.isFinite(previousRaw) || previousRaw > 500 || (offerType === "price" && previousRaw <= price) || (offerType === "bogo" && previousRaw <= 0))) {
     return { ok: false, code: "generic" };
   }
   if (!image || image.length > 1_500_000) return { ok: false, code: "generic" };
@@ -720,6 +775,7 @@ export async function saveWeekDeal(input) {
       description,
       price,
       previousPrice: previousRaw,
+      offerType,
       image,
       active: input.active !== false,
     },

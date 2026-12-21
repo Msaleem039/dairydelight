@@ -6,6 +6,7 @@ import userRouter from './routes/userRoute.js';
 import 'dotenv/config';
 import cartRouter from './routes/cartRoute.js';
 import orderRouter from './routes/orderRoute.js';
+import { webhook } from './controllers/orderController.js';
 import corsMiddleware from './middleware/corsMiddleware.js';
 
 //app config
@@ -34,6 +35,7 @@ app.use("/images",express.static('uploads'))
 app.use('/api/user', userRouter)
 app.use('/api/cart', cartRouter)
 app.use('/api/order', orderRouter)
+app.post('/api/stripe/webhook', webhook)
 
 app.get("/",(req,res)=>{
         res.send("API working")

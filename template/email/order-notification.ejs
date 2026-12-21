@@ -112,16 +112,24 @@
       <tbody>
         <% items.forEach(function(item) { %>
         <tr>
-          <td><%= typeof item.name === "object" ? (item.name.en || item.name.fr || item.id) : (item.name || item.id) %></td>
+          <td>
+            <%= typeof item.name === "object" ? (item.name.en || item.name.fr || item.id) : (item.name || item.id) %>
+            <% if (item.weekDeal || item.productId === "week-deal") { %><br /><strong>Week deal</strong><% } %>
+            <% if (item.optionsLabel) { %><br /><%= item.optionsLabel %><% } %>
+          </td>
           <td><%= item.quantity || 1 %></td>
-          <td>€<%= Number(item.price || 0).toFixed(2) %></td>
-          <td>€<%= (Number(item.price || 0) * Number(item.quantity || 1)).toFixed(2) %></td>
+          <td>€<%= Number(item.originalPrice || item.price || 0).toFixed(2) %></td>
+          <td>€<%= (Number(item.originalPrice || item.price || 0) * Number(item.quantity || 1)).toFixed(2) %></td>
         </tr>
         <% }); %>
       </tbody>
     </table>
 
     <div class="total">
+      <% if (Number(discount || 0) > 0) { %>
+      <div>Subtotal: €<%= Number(subtotal || 0).toFixed(2) %></div>
+      <div>Discount: -€<%= Number(discount || 0).toFixed(2) %></div>
+      <% } %>
       Total Amount: €<%= Number(amount || 0).toFixed(2) %>
     </div>
 

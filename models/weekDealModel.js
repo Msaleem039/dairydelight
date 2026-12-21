@@ -7,6 +7,7 @@ const weekDealSchema = new mongoose.Schema(
     description: { type: String, required: true },
     price: { type: Number, required: true },
     previousPrice: { type: Number, default: null },
+    offerType: { type: String, enum: ["price", "bogo"], default: "price" },
     image: { type: String, required: true },
     active: { type: Boolean, default: true },
   },

@@ -119,6 +119,8 @@ async function notifyShop(order) {
       userId: customer.name || "Guest",
       items: order.items || [],
       amount: Number(order.total || 0),
+      subtotal: Number(order.subtotal || 0),
+      discount: Number(order.discount || 0),
       paymentMethod: order.paymentMethod === "online" ? "Online payment" : "Cash on delivery",
       address: {
         name: customer.name || "",
@@ -227,7 +229,7 @@ const removeCoupon = async (req, res) => {
 const webhook = async (req, res) => {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) return res.status(503).json({ success: false, error: "generic" });
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "sk_test_unconfigured");
+  const stripe = new Stripe(process.env.stripe_secret || process.env.STRIPE_SECRET_KEY || "sk_test_unconfigured");
   let event;
   try {
     event = stripe.webhooks.constructEvent(req.rawBody, req.headers["stripe-signature"], secret);
