@@ -34,7 +34,7 @@ export const DISHES = [
 }));
 
 export const EXTRA_SEED = [
-  { code: "ex-boisson", name: "Boisson 33 cl", priceCents: 200, categories: ["specialites", "biryanis", "naans", "pizzas", "entrees"] },
+  { code: "ex-boisson", name: "Boisson 33 cl", priceCents: 200, categories: ["specialites", "biryanis", "naans", "pizzas", "entrees", "poulet", "vegetariens", "boeuf", "agneau", "poisson", "streetfood", "accompagnements"] },
   { code: "ex-fromage", name: "Supplément fromage", priceCents: 100, categories: ["naans", "pizzas"] },
   { code: "ex-sauce", name: "Sauce", priceCents: 50, categories: ["entrees", "naans", "pizzas"] },
 ];
@@ -54,4 +54,20 @@ export const COMPLEMENTS = [
   ["boissons", "entrees"],
 ].map(([category, complement]) => ({ category, complement }));
 
-export const CATEGORIES = new Set(["specialites", "biryanis", "naans", "pizzas", "entrees", "formules", "boissons", "poulet", "vegetariens"]);
+export const CATEGORIES = new Set([
+  "specialites",
+  "biryanis",
+  "naans",
+  "pizzas",
+  "entrees",
+  "formules",
+  "boissons",
+  "poulet",
+  "vegetariens",
+  "boeuf",
+  "agneau",
+  "poisson",
+  "streetfood",
+  "accompagnements",
+  "desserts",
+]);
