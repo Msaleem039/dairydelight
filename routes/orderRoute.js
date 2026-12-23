@@ -8,6 +8,7 @@ import {
   placeOrder,
   quoteOrder,
   removeCoupon,
+  removeOrder,
   saveCouponRoute,
   trackOrder,
   updateStatus,
@@ -34,6 +35,8 @@ orderRouter.get("/track/:id", trackOrder);
 orderRouter.get("/coupons", adminAuth, coupons);
 orderRouter.post("/coupons", adminAuth, saveCouponRoute);
 orderRouter.delete("/coupons/:code", adminAuth, removeCoupon);
+orderRouter.delete("/remove/:id", adminAuth, removeOrder);
+orderRouter.delete("/:id", adminAuth, removeOrder);
 orderRouter.post("/webhook", webhook);
 
 export default orderRouter;

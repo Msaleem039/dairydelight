@@ -7,6 +7,7 @@ import {
   applyPaymentEvent,
   deleteCoupon,
   listCoupons,
+  deleteOrderAdmin,
   ordersForAdmin,
   ordersForUser,
   orderForViewer,
@@ -252,6 +253,18 @@ const updateStatus = async (req, res) => {
   }
 };
 
+const removeOrder = async (req, res) => {
+  try {
+    const id = req.params.id || req.body.orderId;
+    const result = await deleteOrderAdmin(id);
+    if (!result.ok) return fail(res, result.code, result.code === "not_found" ? 404 : 400);
+    return res.json({ success: true, message: "Order removed" });
+  } catch (error) {
+    console.log(error);
+    return fail(res, "generic");
+  }
+};
+
 const listDeliveredOrders = async (req, res) => {
   try {
     const orders = (await ordersForAdmin()).filter((order) => order.status !== "pending");
@@ -333,6 +346,7 @@ export {
   userOrders,
   listOrders,
   updateStatus,
+  removeOrder,
   listDeliveredOrders,
   trackOrder,
   coupons,

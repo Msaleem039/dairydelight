@@ -584,6 +584,34 @@ export async function orderForViewer(id, viewer) {
   return mapOrder(doc, false);
 }
 
+export async function deleteOrderAdmin(id) {
+  const key = String(id || "").trim();
+  if (!key) return { ok: false, code: "not_found" };
+  const doc = await orderModel.findOne({ $or: [{ reference: key }, { _id: key }] }).catch(() => orderModel.findOne({ reference: key }));
+  if (!doc) return { ok: false, code: "not_found" };
+  const reference = doc.reference || String(doc._id);
+  if (!["completed", "delivered"].includes(doc.status)) {
+    const quantities = new Map();
+    for (const item of doc.items ?? []) {
+      const productId = item.productId || item.id;
+      if (!productId || productId === WEEK_DEAL_ID) continue;
+      quantities.set(productId, (quantities.get(productId) ?? 0) + Number(item.quantity || 0));
+    }
+    await restoreStock(quantities);
+  }
+  await orderModel.deleteOne({ _id: doc._id });
+  const redemptions = await redemptionModel.find({ orderId: reference });
+  if (redemptions.length) {
+    await redemptionModel.deleteMany({ orderId: reference });
+    for (const row of redemptions) {
+      await couponModel.updateOne({ code: row.code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+    }
+  } else if (doc.couponCode) {
+    await couponModel.updateOne({ code: doc.couponCode, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+  }
+  return { ok: true };
+}
+
 export async function updateOrderAdmin(id, body) {
   const doc = await orderModel.findOne({ $or: [{ reference: id }, { _id: id }] }).catch(() => orderModel.findOne({ reference: id }));
   if (!doc) return { ok: false, code: "not_found" };
